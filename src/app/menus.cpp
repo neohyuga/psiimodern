@@ -2,8 +2,14 @@
 #include "app/display.h"
 #include <algorithm>
 #include <iostream>
+#include <string>
+#ifdef _WIN32
 #include <SDL_syswm.h>
 #include <commdlg.h>
+#else
+#include "app/host_ui.h"
+#include "platform/platform.h"
+#endif
 
 namespace psii {
 using namespace app;
@@ -36,6 +42,7 @@ Key key_for(const SDL_Event& e) {
     return Key::None;
 }
 
+#ifdef _WIN32
 // An empty path means cancellation, nullopt means the dialog itself failed.
 std::optional<std::filesystem::path> choose_file(SDL_Window* window,const wchar_t* title,bool pack=false) {
     SDL_SysWMinfo info{};
@@ -55,11 +62,66 @@ std::optional<std::filesystem::path> choose_file(SDL_Window* window,const wchar_
     if(CommDlgExtendedError()) return {};
     return std::filesystem::path{};
 }
+#endif
 }
+
+#ifndef _WIN32
+std::optional<std::filesystem::path> Display::choose_file(const wchar_t* wide,bool pack) {
+    const auto title=std::filesystem::path(wide).string();
+    const std::initializer_list<std::string_view> games{".md",".bin",".gen"},packs{".psiitext"};
+    auto folder=settings.path.parent_path();
+    if(folder.empty()) folder=platform::home_directory();
+#ifndef __SWITCH__
+    if(auto chosen=desktop_file_dialog(title,folder,pack?packs:games)) {
+        block_held();
+        return chosen;
+    }
+#endif
+    if(!renderer || !artwork) return {};
+    auto chosen=browse_in_window(window,renderer,*artwork,title,folder,pack?packs:games,
+                                 language==Language::Portuguese);
+    block_held();
+    return chosen;
+}
+#endif
+
+int Display::ask(const SDL_MessageBoxData& data,int* result) {
+#ifndef _WIN32
+#ifndef __SWITCH__
+    // Steam's gaming mode and bare window managers may show no system box.
+    if(!SDL_ShowMessageBox(&data,result)) return 0;
+#endif
+    if(!renderer || !artwork) return -1;
+    std::vector<std::string> labels;
+    for(int i=0;i<data.numbuttons;++i) labels.emplace_back(data.buttons[i].text);
+    const int chosen=ask_in_window(window,renderer,*artwork,data.message,labels,language==Language::Portuguese);
+    *result=chosen<0?0:data.buttons[chosen].buttonid;
+    block_held();
+    return 0;
+#else
+    return SDL_ShowMessageBox(&data,result);
+#endif
+}
+void Display::notice(Uint32 kind,const char* message) {
+#ifdef __SWITCH__
+    if(renderer && artwork) {
+        ask_in_window(window,renderer,*artwork,message,{},language==Language::Portuguese);
+        block_held();
+        return;
+    }
+#endif
+    SDL_ShowSimpleMessageBox(kind,"PSIIModern",message,window);
+}
+
+#ifdef _WIN32
+#define PSII_CHOOSE(title,pack) choose_file(window,title,pack)
+#else
+#define PSII_CHOOSE(title,pack) choose_file(title,pack)
+#endif
 
 void Display::error(const char* pt,const char* en) {
     std::cerr<<en<<'\n';
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"PSIIModern",language==Language::Portuguese?pt:en,window);
+    notice(SDL_MESSAGEBOX_ERROR,language==Language::Portuguese?pt:en);
 }
 void Display::profile_error() {
     error("Não foi possível abrir os saves. Feche outra partida e confira os arquivos e as permissões.",
@@ -75,10 +137,14 @@ bool Display::retry(Result reason) {
         {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,0,pt?"Cancelar":"Cancel"}};
     SDL_MessageBoxData data{SDL_MESSAGEBOX_ERROR,window,"PSIIModern",message,2,choices,nullptr};
     int result{};
-    return !SDL_ShowMessageBox(&data,&result) && result==1;
+    return !ask(data,&result) && result==1;
 }
 
 bool Display::fullscreen(bool on) {
+#ifdef __SWITCH__
+    (void)on;
+    return true;   // always the whole screen
+#endif
     const bool was=SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN;
     if(was==on) return true;
     if(on) SDL_GetWindowSize(window,&window_w,&window_h);
@@ -99,6 +165,7 @@ bool Display::fullscreen(bool on) {
 // the whole screen, and changing to another program blinks. One line more
 // than the monitor keeps it a window. viewport() leaves that line out.
 void Display::borderless() {
+#ifdef _WIN32
     if(!(SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN)) return;
     SDL_SysWMinfo info{};
     SDL_VERSION(&info.version);
@@ -121,6 +188,7 @@ void Display::borderless() {
     if(!GetWindowRect(handle,&now) || (now.left==screen.x && now.top==screen.y &&
        now.right==screen.x+w && now.bottom==screen.y+h)) return;
     SetWindowPos(handle,nullptr,screen.x,screen.y,w,h,SWP_NOZORDER|SWP_NOOWNERZORDER|SWP_NOACTIVATE);
+#endif
 }
 void Display::configure(const Settings& value) {
     settings=value;
@@ -306,6 +374,12 @@ bool Display::choose_text(Settings& candidate,GameText* session,bool startup) {
     while(candidate.edition!=Edition::Original) {
         const bool pack=candidate.edition==Edition::NewPortuguese;
         auto& path=pack?files.pack_path:files.text_path;
+#ifndef _WIN32
+        // An AppImage mounts somewhere new each time, so a remembered
+        // location of the shipped translation goes stale.
+        if(pack) if(std::error_code ec;path.empty() || !std::filesystem::is_regular_file(path,ec))
+            if(auto shipped=platform::bundled_pack();!shipped.empty()) path=shipped;
+#endif
         if(!path.empty()) {
             try {
                 if(session) session->prepare(candidate.edition,path);
@@ -325,7 +399,7 @@ bool Display::choose_text(Settings& candidate,GameText* session,bool startup) {
                     {0,3,pack?"TecToy":(pt?"Tradução do japonês":"Translation from Japanese")}};
                 SDL_MessageBoxData data{SDL_MESSAGEBOX_ERROR,window,"PSIIModern",issue,startup?4:2,choices,nullptr};
                 int answer{};
-                if(SDL_ShowMessageBox(&data,&answer) || answer<=0) return false;
+                if(ask(data,&answer) || answer<=0) return false;
                 if(answer==2) {candidate.edition=Edition::Original;return true;}
                 if(answer==3) {
                     candidate.edition=pack?Edition::TecToy:Edition::NewPortuguese;
@@ -335,7 +409,7 @@ bool Display::choose_text(Settings& candidate,GameText* session,bool startup) {
         }
         auto title=pack?(pt?L"Texto do jogo · Tradução do japonês":L"Game text · Translation from Japanese"):
                         (pt?L"Texto do jogo · ROM da TecToy":L"Game text · TecToy ROM");
-        auto file=choose_file(window,title,pack);
+        auto file=PSII_CHOOSE(title,pack);
         if(!file) error("Não foi possível abrir o seletor de arquivo.","Cannot open the file picker.");
         if(!file || file->empty()) return false;
         path=*file;
@@ -364,7 +438,7 @@ void Display::map_warning(bool failed) {
             "Este save está sem mapa correspondente. Você pode continuar jogando e explorar de novo.":
             "No matching map is available for this save. You can keep playing and explore again.";
         std::cerr<<msg<<'\n';
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION,"PSIIModern",msg,window);
+        notice(SDL_MESSAGEBOX_INFORMATION,msg);
     }
 }
 // This inspection panel has no counterpart in the game. Like the map,
@@ -645,7 +719,7 @@ std::optional<Cartridge> Display::launch(const std::filesystem::path& profile) {
             switch(action) {
             case Intent::Quit: return {};
             case Intent::Choose: {
-                auto file=choose_file(window,language==Language::Portuguese?L"Selecionar ROM":L"Select ROM");
+                auto file=PSII_CHOOSE(language==Language::Portuguese?L"Selecionar ROM":L"Select ROM",false);
                 if(!file) {
                     menu.cartridge.problem=Problem::Picker;
                     menu.open(Page::Rejected);

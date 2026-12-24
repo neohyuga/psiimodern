@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PSIIModern
+Comment=Play Phantasy Star II with your own cartridge image
+Exec=psiimodern
+Icon=psiimodern
+Categories=Game;
+Terminal=false

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/map_store.h"
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include "platform/posix_files.h"
+using namespace psii::win32;
+#endif
 #include <algorithm>
 #include <fstream>
 #include <set>

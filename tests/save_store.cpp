@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/save_store.h"
 #include "check.h"
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#endif
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
@@ -325,11 +327,14 @@ int main(int argc,char** argv) try {
             fails([&]{store.store(b,inject);});
             CHECK(disk(path)==a && store.image()==a);
         }
+#ifdef _WIN32
+        // Only Windows refuses to replace a file that someone holds open.
         HANDLE handle=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,0,nullptr);
         CHECK(handle!=INVALID_HANDLE_VALUE);
         fails([&]{store.store(b);});
         CHECK(CloseHandle(handle));
         CHECK(disk(path)==a && store.image()==a);
+#endif
         store.store(b);
         CHECK(disk(path)==b && disk(backup)==a);
     }

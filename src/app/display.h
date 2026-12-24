@@ -117,6 +117,11 @@ class Display {
     app::Intent menu_event(const SDL_Event&,app::Menu&);
     void pause(Options&);
     bool retry(app::Result);
+    int ask(const SDL_MessageBoxData&,int* result);
+    void notice(Uint32 kind,const char* message);
+#ifndef _WIN32
+    std::optional<std::filesystem::path> choose_file(const wchar_t* title,bool pack);
+#endif
     void error(const char* pt,const char* en);
     std::atomic<bool> ending{};
     std::array<Stereo,8192> ring{};

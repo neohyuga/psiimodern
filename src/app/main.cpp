@@ -4,6 +4,11 @@
 #include "app/replay.h"
 #include "app/preferences.h"
 #include "app/save_store.h"
+#ifndef _WIN32
+#include "platform/platform.h"
+#include <string>
+#include <vector>
+#endif
 #include <iostream>
 #include <optional>
 
@@ -115,7 +120,7 @@ struct Session final : Output {
 };
 }
 
-int wmain(int argc,wchar_t** argv) try {
+static int run(int argc,wchar_t** argv) try {
     const bool playback=argc==4 || (argc==6 && std::wstring_view(argv[4])==L"--initial");
     const auto mode=playback?std::wstring_view(argv[1]):std::wstring_view{};
     const bool mixed=mode==L"--benchmark-mixed";
@@ -220,3 +225,22 @@ int wmain(int argc,wchar_t** argv) try {
              <<" field frames after combat, "<<host.audible<<" nonzero samples, "<<duration<<" s\n";
     return 0;
 } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
+
+#ifdef _WIN32
+int wmain(int argc,wchar_t** argv) {return run(argc,argv);}
+#else
+int main(int argc,char** argv) {
+    psii::platform::start();
+    int result=1;
+    try {
+        std::vector<std::wstring> wide;
+        for(int i=0;i<argc;++i) wide.push_back(std::filesystem::path(argv[i]).wstring());
+        std::vector<wchar_t*> list;
+        for(auto& argument:wide) list.push_back(argument.data());
+        list.push_back(nullptr);
+        result=run(argc,list.data());
+    } catch(const std::exception& error) {std::cerr<<error.what()<<'\n';}
+    psii::platform::stop();
+    return result;
+}
+#endif

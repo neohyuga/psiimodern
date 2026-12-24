@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/save_store.h"
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include "platform/posix_files.h"
+#include "platform/platform.h"
+using namespace psii::win32;
+#endif
 #include <array>
 #include <optional>
 #include <system_error>
@@ -97,11 +103,15 @@ void publish(const fs::path& target,const Image& bytes,SaveStore::Hook hook,MapS
 struct SaveStore::Handle : File {};
 SaveStore::~SaveStore()=default;
 fs::path SaveStore::standard() {
+#ifndef _WIN32
+    return platform::data_directory();
+#else
     std::array<wchar_t,32768> path{};
     DWORD count=GetEnvironmentVariableW(L"APPDATA",path.data(),path.size());
     if(!count || count>=path.size() || !fs::path(path.data()).is_absolute())
         throw std::runtime_error("Invalid APPDATA directory");
     return fs::path(path.data())/"PSIIModern"/"shared";
+#endif
 }
 
 SaveStore::SaveStore(const fs::path& directory)

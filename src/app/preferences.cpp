@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/preferences.h"
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#else
+#include "platform/posix_files.h"
+#include "platform/platform.h"
+using namespace psii::win32;
+#endif
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -88,8 +94,12 @@ bool write_options(const fs::path& directory,Options value) {
 
 namespace app {
 Language system_language() {
+#ifdef _WIN32
     return GetUserDefaultUILanguage()==MAKELANGID(LANG_PORTUGUESE,SUBLANG_PORTUGUESE_BRAZILIAN)
            ? Language::Portuguese : Language::English;
+#else
+    return platform::brazilian_portuguese() ? Language::Portuguese : Language::English;
+#endif
 }
 Bindings::Bindings():
     keyboard{SDL_SCANCODE_UP,SDL_SCANCODE_DOWN,SDL_SCANCODE_LEFT,SDL_SCANCODE_RIGHT,
@@ -176,8 +186,9 @@ static constexpr std::string_view bilingual="psiimodern-launcher 2\n";
 static constexpr std::string_view unified="psiimodern-launcher 3\n";
 static constexpr std::string_view editions="psiimodern-launcher 4\n";
 static bool safe(const fs::path& path) {
+    constexpr fs::path::value_type broken[]{0,'\r','\n'};
     return path.empty() || (path.is_absolute() && path.native().size()<32768 &&
-           path.native().find_first_of(L"\0\r\n",0,3)==std::wstring::npos);
+           path.native().find_first_of(broken,0,3)==fs::path::string_type::npos);
 }
 
 Settings read_settings(const fs::path& directory) {
@@ -209,11 +220,16 @@ Settings read_settings(const fs::path& directory) {
         const auto line=text.substr(0,end);
         text.remove_prefix(end+1);
         if(line.empty()) return true;
+#ifdef _WIN32
         int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,line.data(),int(line.size()),nullptr,0);
         if(!n || n>=32768) return false;
         std::wstring path(n,0);
         if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,line.data(),int(line.size()),path.data(),n)) return false;
         result=path;
+#else
+        if(line.size()>=32768 || platform::decode_utf8(line).empty()) return false;
+        result=std::string(line);
+#endif
         return safe(result);
     };
     if(!read_path(value.path)) return {};
@@ -287,6 +303,7 @@ bool write_settings(const fs::path& directory,const Settings& value) {
     text+=value.fullscreen?"fullscreen\n":"window\n";
     auto append=[&](const fs::path& path) {
         if(!path.empty()) {
+#ifdef _WIN32
             auto& name=path.native();
             int n=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,name.data(),int(name.size()),nullptr,0,nullptr,nullptr);
             if(!n) return false;
@@ -294,6 +311,10 @@ bool write_settings(const fs::path& directory,const Settings& value) {
             text.resize(offset+n);
             if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,name.data(),int(name.size()),text.data()+offset,n,nullptr,nullptr))
                 return false;
+#else
+            if(platform::decode_utf8(path.native()).empty()) return false;
+            text+=path.native();
+#endif
         }
         text+='\n';
         return true;

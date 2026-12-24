@@ -1084,8 +1084,8 @@ void r4_cartridge(const fs::path& dir,const fs::path& input,const fs::path& tape
     auto selected=choice.validate(path);
     CHECK(selected && choice.revised==(selected->id()==rev_a));
     reading_cartridge(*selected);
-    const auto* source=_wgetenv(L"PSII_TECTOY");
-    const auto* pack=_wgetenv(L"PSII_PT_BR");
+    const auto* source=test_env(L"PSII_TECTOY");
+    const auto* pack=test_env(L"PSII_PT_BR");
     if(source) game_text_cases(*selected,source);
     CHECK(!choice.validate({}) && choice.path==path);
     CHECK(!choice.validate(dir/"missing.md") && choice.problem==Problem::Missing && choice.path==path);

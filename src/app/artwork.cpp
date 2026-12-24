@@ -13,7 +13,11 @@ namespace {
 // Offline application artwork and glyphs. No cartridge pixels or font service.
 // Build with the project's GCC toolchain. The replay path never decodes this.
 constexpr unsigned char atlas[]{
+#ifdef PSII_ATLAS_INC
+#include PSII_ATLAS_INC
+#else
 #embed "art/r4.bmp"
+#endif
 };
 using Color=unsigned;
 using Text=std::string_view;

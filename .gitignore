@@ -17,3 +17,4 @@ __pycache__/
 *.psiitext
 !/translations/PSIIModern-pt-BR-2.psiitext
 # Cartridge images may also end in .md. Check contents before adding files.
+dist/

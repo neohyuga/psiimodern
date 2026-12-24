@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/board.h"
 #include <chrono>
+#if defined(__x86_64__) || defined(__i386__)
 #include <immintrin.h>
+#endif
+#include "platform/platform.h"
 
 namespace psii {
+namespace {
+inline void relax() {
+#if defined(__x86_64__) || defined(__i386__)
+    _mm_pause();
+#elif defined(__aarch64__)
+    __asm__ volatile("yield");
+#endif
+}
+}
 
 SoundWorker::SoundWorker(SoundBus& bus, Timeline& times, bool trace, WorkerConfig config)
     :sound(bus),clock(times),tracing(trace),sync_mode(config.synchronous),
@@ -35,13 +47,14 @@ void SoundWorker::submit(Time t) {
 // Coalesce already elapsed work only. A barrier before every shared
 // strobe prevents a newer target from superseding an earlier deadline.
 void SoundWorker::run(WorkerConfig config) try {
+    platform::place_thread(1);
     if(config.place) config.place(config.index);
     Time at=0;
     for(;;) {
         unsigned n=0;
         auto next=goal.value.load(std::memory_order_acquire);
         while(next==at) {
-            if(++n<spins) _mm_pause();
+            if(++n<spins) relax();
             else {
                 goal.waiting.store(true,std::memory_order_seq_cst);
                 next=goal.value.load(std::memory_order_seq_cst);
@@ -78,7 +91,7 @@ void SoundWorker::flush(Time t, Output& out, BoardObserver* observer) {
             if(at==never) std::rethrow_exception(failure);
             if(at==t) break;
             if(at>t) throw std::logic_error("Missed sound deadline");
-            if(++n<spins) _mm_pause();
+            if(++n<spins) relax();
             else {
                 done.waiting.store(true,std::memory_order_seq_cst);
                 const auto check=done.value.load(std::memory_order_seq_cst);

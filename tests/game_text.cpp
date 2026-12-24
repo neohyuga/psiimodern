@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "check.h"
 #include "game/game_text.h"
 #include "console/machine.h"
 #define PSII_NO_MAIN_CPU
@@ -213,7 +214,7 @@ void game_text_cases(const psii::Cartridge& us,const std::filesystem::path& path
             (i>=0x3838a && i<0x38f22);
         CHECK(pt.byte(i)==(translated?src.data[i]:us.byte(i)));
     }
-    if(const auto* other=_wgetenv(L"PSII_OTHER_RELEASE")) {
+    if(const auto* other=test_env(L"PSII_OTHER_RELEASE")) {
         auto second=Cartridge::load(other);
         CHECK(second.id()!=us.id());
         slots(pt,second);
@@ -436,7 +437,7 @@ void reading_cartridge(const psii::Cartridge& us) {
         for(unsigned j=1;j<=us.byte(us.pointer(0x18be2+4*i));++j)
             book.messages[i*256+j]=input;
     CHECK(book.messages.size()==611);
-    if(const auto* file=_wgetenv(L"PSII_PT_BR")) {
+    if(const auto* file=test_env(L"PSII_PT_BR")) {
         steady_names(us,pt::load_book(file),font);
         GameText edition(us);
         edition.prepare(Edition::NewPortuguese,file);
@@ -445,12 +446,12 @@ void reading_cartridge(const psii::Cartridge& us) {
         CHECK(edition.translation() && edition.cartridge().id()==us.id());
         slots(edition.cartridge(),us);
         slots(us,edition.cartridge());
-        if(const auto* other=_wgetenv(L"PSII_OTHER_RELEASE")) {
+        if(const auto* other=test_env(L"PSII_OTHER_RELEASE")) {
             auto second=Cartridge::load(other);
             slots(edition.cartridge(),second);
             slots(second,edition.cartridge());
         }
-        if(const auto* toy=_wgetenv(L"PSII_TECTOY")) {
+        if(const auto* toy=test_env(L"PSII_TECTOY")) {
             GameText original(us);
             original.prepare(Edition::TecToy,toy);
             original.start(Edition::TecToy);

@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app/display.h"
 #include "app/scenery.h"
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include "platform/platform.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -19,10 +23,14 @@ namespace {
 // Windows charges thread CPU in coarse increments. Compare a window
 // of frames, never use it as a deadline or a verdict about contention.
 std::uint64_t producer_cpu() {
+#ifndef _WIN32
+    return platform::thread_cpu();
+#else
     FILETIME created,exited,kernel,user;
     if(!GetThreadTimes(GetCurrentThread(),&created,&exited,&kernel,&user)) return 0;
     auto ticks=[](FILETIME t){return (std::uint64_t(t.dwHighDateTime)<<32)|t.dwLowDateTime;};
     return ticks(kernel)+ticks(user);
+#endif
 }
 void check(bool good) {
     if(!good) throw std::runtime_error(std::string("SDL failure: ")+SDL_GetError());
@@ -60,10 +68,16 @@ Display::Display(bool measure):test(measure) {
     try {
         // Use the same timer setup for pacing in play and device checks.
         check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER)==0);
+#ifdef __SWITCH__
+        // The screen is the window. SDL resizes it when the console docks.
+        window=SDL_CreateWindow("PSIIModern",0,0,1280,720,SDL_WINDOW_FULLSCREEN_DESKTOP|SDL_WINDOW_RESIZABLE);
+        pad=true;
+#else
         const int n=test?1:first_scale();
         if(!test) {window_w=320*n;window_h=224*n;}
         window=SDL_CreateWindow("PSIIModern",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,320*n,224*n,
                                 test?SDL_WINDOW_HIDDEN:SDL_WINDOW_RESIZABLE);
+#endif
         check(window);
         // The UI works in output pixels.
         SDL_SetWindowMinimumSize(window,320,224);

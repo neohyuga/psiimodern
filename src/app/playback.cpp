@@ -2,6 +2,7 @@
 #include "app/playback.h"
 #include "console/board.h"
 #include "game/music.h"
+#include "platform/platform.h"
 #include <algorithm>
 
 namespace psii {
@@ -164,6 +165,7 @@ void Playback::produce(Time end) {
 // Exactly one job in flight. No worker can read the live game or the
 // device buffer. Publish a complete block before accepting the next job.
 void Playback::loop() {
+    platform::place_thread(2);
     std::unique_lock lock(mutex);
     for(;;) {
         changed.wait(lock,[&]{return busy || stop;});

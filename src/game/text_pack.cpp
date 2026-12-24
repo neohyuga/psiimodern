@@ -4,7 +4,11 @@
 #include <fstream>
 #include <set>
 #include <stdexcept>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include "platform/platform.h"
+#endif
 
 namespace psii::pt {
 namespace {
@@ -31,13 +35,18 @@ unsigned number(Field key,int base) {
 }
 Text lettering(Field value,bool message,bool multiline) {
     require(!value.empty() && value.size()<=16384 && value.front()!=' ' && value.back()!=' ');
+#ifdef _WIN32
     std::wstring decoded(value.size(),0);
     int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,value.data(),int(value.size()),
                               decoded.data(),int(decoded.size()));
+#else
+    const auto decoded=platform::decode_utf8(value);
+    const int n=int(decoded.size());
+#endif
     require(n>0);
     Text result;
     for(int i=0;i<n;++i) {
-        wchar_t c=decoded[i];
+        const auto c=decoded[i];
         require(c>=32 && c!=127 && c<0xd800);
         if(c==L'\\') {
             require(multiline && ++i<n && decoded[i]==L'n');

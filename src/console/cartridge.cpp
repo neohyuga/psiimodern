@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "console/cartridge.h"
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <bcrypt.h>
+#endif
 #include <algorithm>
 #include <bit>
 #include <cstring>
@@ -37,6 +39,31 @@ std::string to_hex(const unsigned char* hash, unsigned length) {
 }
 
 std::string sha1_digest(std::span<const std::uint8_t> bytes) {
+#ifndef _WIN32
+    // FIPS 180-4. Only used to tell cartridges apart.
+    std::array<std::uint32_t,5> h{0x67452301u,0xefcdab89u,0x98badcfeu,0x10325476u,0xc3d2e1f0u};
+    Bytes data(bytes.begin(),bytes.end());
+    data.push_back(0x80);
+    while(data.size()%64!=56) data.push_back(0);
+    const auto bits=std::uint64_t(bytes.size())*8;
+    for(int shift=56;shift>=0;shift-=8) data.push_back(std::uint8_t(bits>>shift));
+    for(std::size_t at=0;at<data.size();at+=64) {
+        std::array<std::uint32_t,80> w{};
+        for(unsigned i=0;i<16;++i) for(unsigned k=0;k<4;++k) w[i]=(w[i]<<8)|data[at+4*i+k];
+        for(unsigned i=16;i<80;++i) w[i]=std::rotl(w[i-3]^w[i-8]^w[i-14]^w[i-16],1);
+        auto [a,b,c,d,e]=h;
+        for(unsigned i=0;i<80;++i) {
+            const auto f=i<20?((b&c)|(~b&d)):i<40?(b^c^d):i<60?((b&c)|(b&d)|(c&d)):(b^c^d);
+            const auto k=i<20?0x5a827999u:i<40?0x6ed9eba1u:i<60?0x8f1bbcdcu:0xca62c1d6u;
+            const auto next=std::rotl(a,5)+f+e+k+w[i];
+            e=d;d=c;c=std::rotl(b,30);b=a;a=next;
+        }
+        h[0]+=a;h[1]+=b;h[2]+=c;h[3]+=d;h[4]+=e;
+    }
+    unsigned char hash[20]{};
+    for(unsigned i=0;i<20;++i) hash[i]=static_cast<unsigned char>(h[i/4]>>(24-8*(i%4)));
+    return to_hex(hash,20);
+#else
     static const BCRYPT_ALG_HANDLE provider=[] {
         BCRYPT_ALG_HANDLE h{};
         if(BCryptOpenAlgorithmProvider(&h,BCRYPT_SHA1_ALGORITHM,nullptr,0))
@@ -48,6 +75,7 @@ std::string sha1_digest(std::span<const std::uint8_t> bytes) {
                   static_cast<ULONG>(bytes.size()),hash,20))
         throw std::runtime_error("Hash computation failed");
     return to_hex(hash,20);
+#endif
 }
 }
 

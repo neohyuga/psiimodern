@@ -19,7 +19,11 @@ std::uint64_t thread_cpu();
 // Strict decoding. Empty on malformed input.
 std::u32string decode_utf8(std::string_view);
 // Keep a busy thread off the core of the instruction loop. Only the Switch needs it.
+#ifdef __SWITCH__
 void place_thread(int core);
+#else
+inline void place_thread(int) {}
+#endif
 // One-time setup before anything else runs.
 void start();
 void stop();

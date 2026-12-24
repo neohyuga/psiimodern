@@ -113,11 +113,11 @@ std::u32string decode_utf8(std::string_view in) {
     return out;
 }
 
-void place_thread([[maybe_unused]] int core) {
 #ifdef __SWITCH__
+void place_thread(int core) {
     svcSetThreadCoreMask(CUR_THREAD_HANDLE,core,1u<<core);
-#endif
 }
+#endif
 
 void start() {
 #ifdef __SWITCH__

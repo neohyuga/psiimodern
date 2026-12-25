@@ -1,5 +1,7 @@
 # ![PSIIModern · Phantasy Star II](docs/images/PSIIModern.png)
 
+> **Linux fork (unofficial).** This fork of [carbiecarbie/psiimodern](https://github.com/carbiecarbie/psiimodern) adds an AppImage for x86_64 Linux. **[Download for Linux](https://github.com/neohyuga/psiimodern/releases/latest)** · [Linux notes](docs/linux.md) · [Report a Linux problem](https://github.com/neohyuga/psiimodern/issues)
+
 <h3 align="center">🌐 <a href="README.pt-BR.md">Ler em português do Brasil</a></h3>
 
 **[Download for Windows x64](https://github.com/carbiecarbie/psiimodern/releases/download/v1.1.1/PSIIModern-1.1.1-Windows-x64.zip)** · [Player guide](docs/play.md) · [What's new in 1.1](docs/release.md)

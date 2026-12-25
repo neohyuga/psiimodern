@@ -2,7 +2,12 @@
 # Apart from the Windows checks on purpose: a Windows release never waits for this one.
 # The save tests on Linux run with the Android package.
 name: Linux AppImage
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+    tags: ['v*-linux.*']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -18,8 +23,40 @@ jobs:
           CONTAINER_ENGINE: docker
           PSII_WORK: ${{ runner.temp }}/psii
         run: ./packaging/build-linux.sh
+      - name: Bundle the matching source
+        run: |
+          set -eu
+          out="$RUNNER_TEMP/source/PSIIModern-source"
+          mkdir -p "$out/PSIIModern"
+          git archive HEAD | tar -x -C "$out/PSIIModern"
+          python3 -B tools/components.py "$out/components" --only Nuked-OPN2 --download
+          tar -czf dist/PSIIModern-source.tar.gz -C "$RUNNER_TEMP/source" PSIIModern-source
+          cd dist && sha256sum PSIIModern-x86_64.AppImage PSIIModern-source.tar.gz > SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: PSIIModern-linux
           path: dist/
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: appimage
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: PSIIModern-linux
+          path: dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/PSIIModern-x86_64.AppImage dist/PSIIModern-source.tar.gz dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "PSIIModern ${GITHUB_REF_NAME#v} for Linux x86_64 (unofficial)" \
+            --notes-file packaging/linux/release-notes.md
